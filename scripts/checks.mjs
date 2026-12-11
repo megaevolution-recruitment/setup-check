@@ -292,13 +292,24 @@ function checkImages(system, info, disk) {
 }
 
 function explainFailedPull(image, { stderr }) {
-  const reason = firstLine(stderr) || 'docker gave no reason';
-  const fix = /toomanyrequests|rate limit/i.test(reason)
-    ? 'Docker Hub limits anonymous downloads. Run `docker login` with a free account, or wait an hour.'
-    : /no space left/i.test(reason)
-      ? "Docker's own disk is full. `docker system df` shows what it holds."
-      : 'Check your internet connection, and any VPN or proxy, then run this again.';
-  return fail('Images', `Could not download ${image}: ${reason}`, fix);
+  const credentials = stderr.split('\n').find((line) => /credential/i.test(line));
+  const reason = credentials?.trim() || firstLine(stderr) || 'docker gave no reason';
+  return fail('Images', `Could not download ${image}: ${reason}`, failedPullFix(reason));
+}
+
+function failedPullFix(reason) {
+  if (/credential/i.test(reason)) {
+    return (
+      "This is Docker's saved sign-in, not your network: Docker could not use the credential store named by\n" +
+      '"credsStore" in ~/.docker/config.json. Run this from a terminal in your own desktop session, not over SSH\n' +
+      'or a remote login. If it says a docker-credential program was not found, remove that "credsStore" line.'
+    );
+  }
+  if (/toomanyrequests|rate limit/i.test(reason)) {
+    return 'Docker Hub limits anonymous downloads. Run `docker login` with a free account, or wait an hour.';
+  }
+  if (/no space left/i.test(reason)) return "Docker's own disk is full. `docker system df` shows what it holds.";
+  return 'Check your internet connection, and any VPN or proxy, then run this again.';
 }
 
 function parseJson(text) {

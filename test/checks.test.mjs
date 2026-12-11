@@ -80,6 +80,10 @@ for (const [stderr, fix] of [
   ['Get "https://registry-1.docker.io/v2/": dial tcp: lookup failed', /internet connection/],
   ['toomanyrequests: You have reached your pull rate limit', /docker login/],
   ['write /var/lib/docker/tmp/1: no space left on device', /docker system df/],
+  [
+    'error getting credentials - err: exit status 1, out: `A specified logon session does not exist. It may already have been terminated.`',
+    /credential store named by\n.*"credsStore" in ~\/\.docker\/config\.json/,
+  ],
 ]) {
   test(`names why a download failed: ${stderr.slice(0, 30)}`, () => {
     const { passed, output } = doctor({
@@ -93,6 +97,21 @@ for (const [stderr, fix] of [
     assert.match(output, fix);
   });
 }
+
+test('shows the credential line as Docker printed it, wherever it is, and does not blame the network', () => {
+  const credentials =
+    'Error response from daemon: Get "https://registry-1.docker.io/v2/": error getting credentials - err: exec: "docker-credential-desktop.exe": executable file not found in $PATH, out: ``';
+  const { passed, output } = doctor({
+    commands: {
+      'docker image inspect postgres:17-alpine': answer({ status: 1 }),
+      'docker pull postgres:17-alpine': answer({ status: 1, stderr: `Using default tag: latest\n${credentials}\n` }),
+    },
+  });
+  assert.equal(passed, false);
+  assert.ok(output.includes(`Could not download postgres:17-alpine: ${credentials}`), output);
+  assert.match(output, /remove that "credsStore" line/);
+  assert.doesNotMatch(output, /internet connection/);
+});
 
 test('fails when Docker is not installed, and skips what needs it', () => {
   const { passed, output, calls } = doctor({
