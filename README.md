@@ -36,6 +36,7 @@ Pitchmill setup check
   ok    Node           22.23.2
   ok    pnpm           10.32.1
   ok    Memory         16.0 GB in this computer
+  ok    Network        local servers answer at 127.0.0.1
   ok    Disk           120.4 GB free
   ok    Docker         engine 29.2.0, Compose 5.0.2
   ok    Docker memory  7.7 GB

@@ -8,6 +8,7 @@ function answer({ status = 0, stdout = '', stderr = '', missing = false, timedOu
   return { status, stdout, stderr, missing, timedOut };
 }
 
+const LOOPBACK = 'node scripts/loopback.mjs';
 const WINDOWS_MEMORY = 'powershell.exe -NoProfile -Command (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory';
 
 function dockerInfo({ memory = 8, ...fields } = {}) {
@@ -24,6 +25,7 @@ function doctor({ commands = {}, ...facts } = {}) {
     ...dockerInfo(),
     'docker compose version --short': answer({ stdout: '5.0.2\n' }),
     [WINDOWS_MEMORY]: answer({ stdout: `${16 * GIB}\r\n` }),
+    [LOOPBACK]: answer({ stdout: 'ok\n' }),
     ...commands,
   };
   const system = {
@@ -289,6 +291,28 @@ test('warns, without failing, about a WSL2 clone on a Windows drive', () => {
   const { passed, output } = doctor({ os: 'wsl2', folder: '/mnt/c/Users/sam/setup-check' });
   assert.equal(passed, true);
   assert.match(output, /warn +Folder.*Windows drive/);
+});
+
+test("fails with WSL's network fix when a server on all addresses cannot be reached at 127.0.0.1", () => {
+  const { passed, output } = doctor({ os: 'wsl2', commands: { [LOOPBACK]: answer({ stdout: 'ECONNREFUSED\n' }) } });
+  assert.equal(passed, false);
+  assert.match(output, /FAIL +Network +A server listening on all addresses cannot be reached at 127\.0\.0\.1 \(ECONNREFUSED\)/);
+  assert.match(output, /wslinfo --networking-mode/);
+  assert.match(output, /Enable-WindowsOptionalFeature -Online -FeatureName Containers-SDN -All/);
+});
+
+test('sends a Mac whose local connections are blocked to its firewall, not to WSL', () => {
+  const { passed, output } = doctor({ commands: { [LOOPBACK]: answer({ stdout: 'no answer within 3 s\n' }) } });
+  assert.equal(passed, false);
+  assert.match(output, /cannot be reached at 127\.0\.0\.1 \(no answer within 3 s\)/);
+  assert.match(output, /firewall, VPN or security tool/);
+  assert.doesNotMatch(output, /Containers-SDN/);
+});
+
+test('fails the network check when its probe says nothing', () => {
+  const { passed, output } = doctor({ commands: { [LOOPBACK]: answer({ status: null, missing: true }) } });
+  assert.equal(passed, false);
+  assert.match(output, /FAIL +Network .*\(no answer\)/);
 });
 
 test('fails on the wrong Node version', () => {

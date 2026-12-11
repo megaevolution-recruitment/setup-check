@@ -54,6 +54,12 @@ test('exits 1 when there is no docker command at all', { skip }, () => {
   assert.match(output, /Docker is not installed/);
 });
 
+test('the network probe reaches a server on all addresses at 127.0.0.1 on this computer', () => {
+  const { status, output } = run(process.execPath, ['scripts/loopback.mjs'], process.env.PATH);
+  assert.equal(status, 0);
+  assert.equal(output, 'ok\n');
+});
+
 // `pnpm doctor` is also a pnpm built-in that prints nothing and exits 0, which would read as a pass.
 test('`pnpm doctor` runs this check, not the pnpm built-in', { skip }, () => {
   const { status, output } = run('pnpm', ['doctor'], ahead(fakeDocker(stoppedDocker)));

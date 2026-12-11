@@ -49,6 +49,7 @@ function runChecks(system, report) {
   report(checkNode(system));
   report(checkPnpm(system));
   report(checkComputerMemory(system));
+  report(checkLocalNetwork(system));
   const docker = checkDocker(system);
   const disk = checkDisk(system, docker.info);
   report(disk);
@@ -140,6 +141,27 @@ function windowsMemory({ run }) {
     '(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory',
   ]);
   return answer.status === 0 ? Number(answer.stdout.trim()) || null : null;
+}
+
+/** The build's API listens on every address and its tests connect to 127.0.0.1; both must meet. */
+function checkLocalNetwork({ os, run }) {
+  const answer = run('node', ['scripts/loopback.mjs']);
+  const reason = firstLine(answer.stdout) || firstLine(answer.stderr) || 'no answer';
+  if (reason === 'ok') return ok('Network', 'local servers answer at 127.0.0.1');
+  return fail(
+    'Network',
+    `A server listening on all addresses cannot be reached at 127.0.0.1 (${reason}), so the build's tests would fail.`,
+    os === 'wsl2' ? wslNetworkFix() : 'A firewall, VPN or security tool is blocking local connections. Allow them, then run this again.',
+  );
+}
+
+function wslNetworkFix() {
+  return (
+    'WSL has likely fallen back to its limited network mode: `wslinfo --networking-mode` prints consomme,\n' +
+    'and starting WSL may have said "falling back to networkingMode Consomme". To fix it, in PowerShell as administrator:\n' +
+    'Enable-WindowsOptionalFeature -Online -FeatureName Containers-SDN -All\n' +
+    'Then restart Windows and run this again.'
+  );
 }
 
 function checkDisk({ os, folder, freeBytes }, info) {
